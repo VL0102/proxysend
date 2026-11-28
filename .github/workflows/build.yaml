@@ -17,8 +17,8 @@ jobs:
       - name: Checkout HL2SDK (TF2)
         uses: actions/checkout@v4
         with:
-          repository: alliedmodders/hl2sdk
-          ref: tf2
+          repository: arthurdead/hl2sdk
+          ref: tf2-navmesh
           path: hl2sdk-tf2
 
       - name: Checkout SourceMod (1.11-dev)
