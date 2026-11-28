@@ -1,76 +1,63 @@
 name: build
+
 on:
   push:
-    paths-ignore: [LICENSE, README.md]
-  pull_request:
-    paths-ignore: [LICENSE, README.md]
+    branches: [ master ]
+  workflow_dispatch:
+
 jobs:
   build:
-    name: ${{matrix.os}}-${{matrix.game}}-sm${{matrix.sm}}
-    runs-on: ${{matrix.os}}
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        game: [tf2]
-        sm: ['1.11']
+    runs-on: ubuntu-22.04
     steps:
-      - name: setup env
-        shell: bash
-        run: |
-          echo "GITHUB_SHA_SHORT=${GITHUB_SHA::7}" >> $GITHUB_ENV
-      - name: setup linux
-        if: runner.os == 'Linux'
+      - name: Checkout proxysend
+        uses: actions/checkout@v4
+        with:
+          path: proxysend
+
+      - name: Checkout HL2SDK (TF2)
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/hl2sdk
+          ref: tf2
+          path: hl2sdk-tf2
+
+      - name: Checkout SourceMod (1.11-dev)
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/sourcemod
+          ref: 1.11-dev
+          path: sourcemod
+          submodules: recursive
+
+      - name: Checkout Metamod:Source (1.11-dev)
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/metamod-source
+          ref: 1.11-dev
+          path: metamod-source
+
+      - name: Install dependencies
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y clang g++-multilib
-          echo "CC=clang" >> $GITHUB_ENV
-          echo "CXX=clang++" >> $GITHUB_ENV
-      - name: clone hl2sdk
-        uses: actions/checkout@main
-        with:
-          repository: alliedmodders/hl2sdk
-          ref: ${{matrix.game}}
-          path: hl2sdk-${{matrix.game}}
-      - name: clone sourcemod
-        uses: actions/checkout@main
-        with:
-          repository: alliedmodders/sourcemod
-          ref: ${{matrix.branch}}
-          path: sourcemod-${{matrix.sm}}
-          submodules: recursive
-      - name: clone metamod
-        uses: actions/checkout@main
-        with:
-          repository: alliedmodders/metamod-source
-          ref: ${{matrix.branch}}
-          path: metamod-${{matrix.sm}}
-      - name: clone ambuild
-        uses: actions/checkout@main
-        with:
-          repository: alliedmodders/ambuild
-          path: ambuild
-      - name: setup python
-        uses: actions/setup-python@main
-        with:
-          check-latest: true
-          python-version: '>=3'
-      - name: setup ambuild
-        working-directory: ambuild
-        run: python setup.py install
-      - name: clone ext
-        uses: actions/checkout@main
-        with:
-          path: extenson
-      - name: build ext
-        working-directory: extenson
+          sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib python3 python3-pip
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "git+https://github.com/alliedmodders/ambuild.git"
+
+      - name: Configure
+        working-directory: proxysend
         run: |
-          mkdir build
+          mkdir -p build
           cd build
-          python ../configure.py --enable-optimize --sm-path="${{github.workspace}}/sourcemod-${{matrix.sm}}" --mms-path="${{github.workspace}}/metamod-${{matrix.sm}}" --sdks=${{matrix.game}}
-          ambuild
-      - name: upload ext
-        uses: actions/upload-artifact@main
+          python3 ../configure.py --enable-optimize --sdks=tf2 --hl2sdk-root="$GITHUB_WORKSPACE" --sm-path="$GITHUB_WORKSPACE/sourcemod" --mms-path="$GITHUB_WORKSPACE/metamod-source"
+
+      - name: Build
+        working-directory: proxysend/build
+        run: ambuild
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: ${{matrix.os}}-${{matrix.game}}-sm${{matrix.sm}}-${{env.GITHUB_SHA_SHORT}}
-          path: extenson/build/package
+          name: proxysend-linux
+          path: proxysend/build/package
+          if-no-files-found: error
